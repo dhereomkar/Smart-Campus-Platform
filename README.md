@@ -46,6 +46,3 @@ CREATE TABLE students (
 - 8080 for the API
 - 3306 on the RDS security group, from the EC2 instance
 
-## Credits
-
-Built from the EasyCRUD student registration sample by Rohit-1920 (https://github.com/Rohit-1920/EasyCRUD-Updated), with a redesigned front end and renamed structure.
