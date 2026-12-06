@@ -1,0 +1,46 @@
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(20, 33, 61, 0.6);
+  z-index: 1000;
+}
+
+.modal-content {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px;
+  background: #fff;
+  color: #14213d;
+  border-top: 8px solid #ffc857;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.5);
+}
+
+.modal-content h2 {
+  margin: 0 0 6px;
+  font-family: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  font-size: 24px;
+}
+
+.modal-content p {
+  margin: 0 0 22px;
+  color: #51607a;
+}
+
+.close-button {
+  padding: 10px 22px;
+  font: inherit;
+  font-weight: 700;
+  color: #14213d;
+  background: #ffc857;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.close-button:hover {
+  background: #f2b233;
+}

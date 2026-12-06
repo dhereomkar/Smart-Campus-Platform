@@ -1,0 +1,16 @@
+services:
+  campus-api:
+    build:
+      context: ./campus-api
+      dockerfile: dockerfile
+    ports:
+      - 8080:8080
+
+  campus-web:
+    build:
+      context: ./campus-web
+      dockerfile: dockerfile
+    ports:
+      - 80:80
+    depends_on:
+      - campus-api
