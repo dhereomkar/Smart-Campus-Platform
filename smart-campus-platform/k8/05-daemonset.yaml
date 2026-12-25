@@ -1,0 +1,32 @@
+# Demonstration DaemonSet: runs one pod on every worker node.
+# Real clusters use the same object type for log collectors and monitoring agents.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-logger
+  namespace: student-registration
+spec:
+  selector:
+    matchLabels:
+      app: node-logger
+  template:
+    metadata:
+      labels:
+        app: node-logger
+    spec:
+      containers:
+        - name: logger
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do echo running on node $NODE_NAME; sleep 30; done"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
