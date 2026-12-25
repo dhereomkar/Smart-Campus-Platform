@@ -1,48 +1,83 @@
-# Smart Campus Platform
+# Kubernetes manifests: Smart Campus Platform on AWS EKS
 
-Student registration for a smart campus, with a live student ID card preview.
+Deploys the web app (`campus-web`, port 80) and API (`campus-api`, Spring Boot, port 8080)
+on Amazon EKS, using a MariaDB database on Amazon RDS (`student_db`).
 
-| Part | Folder | Stack | Port |
-|---|---|---|---|
-| Web app | `campus-web/` | React, Vite | 80 |
-| API | `campus-api/` | Java 17, Spring Boot, Maven | 8080 |
-| Database | AWS RDS | MariaDB (`student_db`) | 3306 |
+| File | Kubernetes object |
+|---|---|
+| `00-namespace.yaml` | Namespace |
+| `01-configmap.yaml` | ConfigMap (database URL) |
+| `02-secret.example.yaml` | Secret (example only, no real values) |
+| `03-backend.yaml` | Deployment + Service for the API |
+| `04-frontend.yaml` | Deployment + Service for the web app |
+| `05-daemonset.yaml` | DaemonSet (one pod per node) |
+| `06-ingress.yaml` | Ingress (AWS ALB) |
+| `07-hpa.yaml` | HorizontalPodAutoscaler |
 
-## Quick start
+## Before you start
 
-1. **Database.** Create a MariaDB database named `student_db` (RDS or local).
-2. **API.** Put your database details in `campus-api/src/main/resources/application.properties`, then build and run it. See `campus-api/README.md`.
-3. **Web app.** Set `VITE_API_URL` in `campus-web/.env` to the API address, then build and run it. See `campus-web/README.md`.
+- An EKS cluster with worker nodes in `Ready` state (`kubectl get nodes`)
+- RDS MariaDB with a database named `student_db`, reachable from the cluster
+  (RDS security group allows port 3306 from the EKS cluster security group)
+- AWS Load Balancer Controller installed, and metrics-server for the HPA
 
-Or run both with Docker Compose:
+## 1. Build and push the images
 
 ```bash
-docker compose up --build
+export REGION=ap-south-1
+export ACCOUNT_ID=<your-aws-account-id>
+export REGISTRY=$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com
+
+aws ecr create-repository --repository-name student-registration-api --region $REGION
+aws ecr create-repository --repository-name student-registration-web --region $REGION
+aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $REGISTRY
+
+docker build -t $REGISTRY/student-registration-api:v1 ./campus-api
+docker build --build-arg VITE_API_URL=/api -t $REGISTRY/student-registration-web:v1 ./campus-web
+docker push $REGISTRY/student-registration-api:v1
+docker push $REGISTRY/student-registration-web:v1
 ```
 
-## Create the database by hand (optional)
+## 2. Deploy
 
-The API creates the `students` table by itself. To create it manually:
+Account ID and database endpoint are placeholders in the files so they are not
+published. Fill them in while applying, without editing the files:
 
-```sql
-CREATE DATABASE student_db;
-USE student_db;
-CREATE TABLE students (
-  id            BIGINT NOT NULL AUTO_INCREMENT,
-  name          VARCHAR(255),
-  email         VARCHAR(255),
-  course        VARCHAR(255),
-  student_class VARCHAR(255),
-  percentage    DOUBLE,
-  branch        VARCHAR(255),
-  mobile_number VARCHAR(255),
-  PRIMARY KEY (id)
-);
+```bash
+export ACCOUNT_ID=<your-aws-account-id>
+export RDS_ENDPOINT=<your-rds-endpoint>
+
+kubectl apply -f k8s/00-namespace.yaml
+
+kubectl create secret generic student-registration-secret -n student-registration \
+  --from-literal=SPRING_DATASOURCE_USERNAME='<db-user>' \
+  --from-literal=SPRING_DATASOURCE_PASSWORD='<db-password>'
+
+for f in k8s/01-configmap.yaml k8s/03-backend.yaml k8s/04-frontend.yaml \
+         k8s/05-daemonset.yaml k8s/06-ingress.yaml k8s/07-hpa.yaml; do
+  sed -e "s|<ACCOUNT_ID>|$ACCOUNT_ID|g" -e "s|<RDS_ENDPOINT>|$RDS_ENDPOINT|g" $f | kubectl apply -f -
+done
 ```
 
-## Ports to open in the EC2 security group
+## 3. Verify
 
-- 80 for the web app
-- 8080 for the API
-- 3306 on the RDS security group, from the EC2 instance
+```bash
+kubectl get all -n student-registration
+kubectl get ingress -n student-registration
+```
+The ADDRESS shown for the Ingress is the website URL.
 
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `ImagePullBackOff` | Image name or tag, and that the push succeeded |
+| `CrashLoopBackOff` | `kubectl logs <pod> -n student-registration` (database host, user, password) |
+| `CreateContainerConfigError` | The secret was created in the right namespace |
+| Ingress has no address | Load Balancer Controller installed; subnet tag `kubernetes.io/role/elb = 1` |
+
+## Clean up
+
+```bash
+kubectl delete namespace student-registration
+```
